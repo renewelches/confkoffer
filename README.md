@@ -65,6 +65,69 @@ confkoffer does **not** protect against:
 
 ---
 
+## Limitations
+
+confkoffer is built for **configuration**: keys, certificates, `.env`
+files, backend configs, kubeconfigs. Typical bundles are KiB to a few
+MiB. It is not a general-purpose backup tool. For databases, VM images,
+media, or anything large, use restic, borg, or your platform's backup.
+
+### Size limits
+
+| Limit | Value | Enforced at |
+| ----- | ----- | ----------- |
+| Single file inside a snapshot | 128 MiB | `unpack` |
+| Encrypted snapshot (blob) | 256 MiB | `unpack` |
+
+These are compile-time constants, not settings, and that is deliberate:
+
+- **The limit is not recorded in the blob.** A per-machine setting
+  would let one machine pack a snapshot that another machine cannot
+  restore.
+- **It bounds memory.** The whole archive is built and encrypted in
+  memory in one AES-GCM call, and `unpack` reads the whole blob before
+  decrypting. Peak memory is a small multiple of the snapshot size.
+- **It is a safety check on restore.** A tampered or corrupted blob
+  cannot make `unpack` allocate without bound.
+
+If a project hits these limits, an include pattern is almost certainly
+too broad: `**` sweeping up `.terraform/` provider binaries,
+`node_modules`, `.venv`, or logs. Narrow the pattern or add an
+`exclude`. See [#15](https://github.com/renewelches/confkoffer/issues/15)
+for the reasoning.
+
+> ⚠️ **Known gap:** `pack` does not yet check these limits, so it can
+> upload a snapshot that `unpack` then refuses. Until
+> [#32](https://github.com/renewelches/confkoffer/issues/32) lands,
+> check that a fresh snapshot restores (`confkoffer unpack --output-dir
+> /tmp/check`) whenever your bundle grows unusually large.
+
+### Other restrictions
+
+- **Regular files only.** Symlinks are skipped on `pack` with a warning
+  and ignored on `unpack`. Empty directories are not preserved.
+- **Permissions:** file mode bits are restored, but ownership, ACLs,
+  extended attributes, and timestamps are not. Directories created by
+  `unpack` are `0755` regardless of their contents
+  ([#36](https://github.com/renewelches/confkoffer/issues/36)).
+- **No overwrite by default.** `unpack` skips files that already exist
+  and lists them. Pass `--overwrite` to replace them.
+- **One passphrase per snapshot.** There are no per-user keys and no
+  recipient list ([#17](https://github.com/renewelches/confkoffer/issues/17)).
+  Rotating the passphrase means packing a new snapshot. Old snapshots
+  stay readable with the old passphrase until you delete them.
+- **Full snapshots only.** Every `pack` uploads the complete bundle.
+  There are no incrementals and no deduplication, which is fine at
+  config size.
+- **No deletion.** confkoffer never removes objects. Use the store's
+  lifecycle rules (see [Retention](#retention) and
+  [#21](https://github.com/renewelches/confkoffer/issues/21)).
+- **Discovery is your job.** confkoffer packs what `patterns.include`
+  matches, nothing more. A pattern that matches nothing fails silently
+  today ([#60](https://github.com/renewelches/confkoffer/issues/60)).
+
+---
+
 ## Install / build
 
 ```sh
