@@ -1,6 +1,6 @@
 module github.com/renewelches/confkoffer
 
-go 1.27
+go 1.27.5
 
 require (
 	github.com/gobwas/glob v1.1.0
