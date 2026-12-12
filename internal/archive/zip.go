@@ -54,8 +54,15 @@ func (w *Writer) Add(relPath string, mode os.FileMode, src io.Reader) error {
 	if err != nil {
 		return fmt.Errorf("zip create %q: %w", clean, err)
 	}
-	if _, err := io.Copy(fw, src); err != nil {
+	// Enforce the same per-entry cap Unpack does, so pack can never
+	// produce a snapshot that unpack refuses. The +1 distinguishes
+	// "exactly at the limit" from "exceeds it" without reading further.
+	n, err := io.Copy(fw, io.LimitReader(src, maxEntrySize+1))
+	if err != nil {
 		return fmt.Errorf("zip write %q: %w", clean, err)
+	}
+	if n > maxEntrySize {
+		return fmt.Errorf("%w: %s (limit %d bytes)", ErrEntryTooLarge, clean, maxEntrySize)
 	}
 	return nil
 }
@@ -161,7 +168,13 @@ var ErrUnsafePath = errors.New("archive entry has unsafe path")
 // Guards against zip bombs exhausting disk space.
 const MaxEntrySize = 128 << 20 // 128 MiB
 
-// ErrEntryTooLarge is returned when an entry decompresses past MaxEntrySize.
+// maxEntrySize is the limit Add and Unpack actually enforce. It is a
+// variable only so tests can lower it; nothing else may change it,
+// because pack and unpack must agree on it.
+var maxEntrySize int64 = MaxEntrySize
+
+// ErrEntryTooLarge is returned when an entry exceeds MaxEntrySize, on
+// either Add or Unpack.
 var ErrEntryTooLarge = errors.New("archive entry exceeds size limit")
 
 // writeFile writes src to dest with the given mode, atomically: the
@@ -206,12 +219,12 @@ func writeFile(dest string, src io.Reader, mode os.FileMode) error {
 	// Copy through a limiter so a zip bomb fails fast instead of
 	// filling the disk. The +1 lets us distinguish "exactly at the
 	// limit" from "exceeds it".
-	n, err := io.Copy(tmp, io.LimitReader(src, MaxEntrySize+1))
+	n, err := io.Copy(tmp, io.LimitReader(src, maxEntrySize+1))
 	if err != nil {
 		return fmt.Errorf("write %s: %w", dest, err)
 	}
-	if n > MaxEntrySize {
-		return fmt.Errorf("%w: %s (limit %d bytes)", ErrEntryTooLarge, dest, MaxEntrySize)
+	if n > maxEntrySize {
+		return fmt.Errorf("%w: %s (limit %d bytes)", ErrEntryTooLarge, dest, maxEntrySize)
 	}
 
 	// fchmod the temp file rather than chmod dest afterwards: umask does
