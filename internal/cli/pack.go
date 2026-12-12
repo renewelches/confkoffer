@@ -93,6 +93,10 @@ func runPack(cmd *cobra.Command, _ []string) error {
 		return err
 	}
 
+	if err := checkBlobSize(len(blob)); err != nil {
+		return err
+	}
+
 	key, err := store.KeyForName(cfg.Name)
 	if err != nil {
 		return err
@@ -124,6 +128,21 @@ func buildArchive(matches []scan.Match) ([]byte, error) {
 		}
 	}
 	return w.Bytes()
+}
+
+// maxBlobSize is the limit checkBlobSize enforces. It is a variable
+// only so tests can lower it; it must stay equal to store.MaxBlobSize,
+// the cap store.Get applies when unpack downloads the snapshot.
+var maxBlobSize = store.MaxBlobSize
+
+// checkBlobSize refuses an encrypted snapshot that unpack could not
+// download. Uploading it would succeed and exit 0, leaving a snapshot
+// that fails only when someone needs to restore it.
+func checkBlobSize(n int) error {
+	if n > maxBlobSize {
+		return fmt.Errorf("encrypted snapshot is %d bytes, over the %d-byte limit unpack accepts; narrow patterns.include", n, maxBlobSize)
+	}
+	return nil
 }
 
 // wipe is a small alias so call sites read clearly.
