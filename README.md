@@ -1,6 +1,6 @@
 # confkoffer
 
-<img src="assets/logo/logo-briefcase.svg" alt="confkoffer logo" width="228" />
+<img src="assets/logo/confkoffer-L1.svg" alt="confkoffer logo" width="360" />
 
 Bundle, encrypt, and ship project configuration files to an object store
 — and reverse the flow on retrieval. Backends: any S3-compatible store,
