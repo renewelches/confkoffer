@@ -2,8 +2,8 @@
 
 <img src="assets/logo/confkoffer-L1.svg" alt="confkoffer logo" width="360" />
 
-Bundle, encrypt, and ship project configuration files to an object store
-— and reverse the flow on retrieval. Backends: any S3-compatible store,
+Bundle, encrypt, and ship project configuration files to an object store.
+Reverse the flow to retrieve them. Backends: any S3-compatible store,
 Azure Blob Storage, Google Cloud Storage, or a plain directory.
 
 ## The problem
@@ -12,26 +12,26 @@ Real projects accumulate sensitive configuration that doesn't belong in
 git: provider credentials, backend configs, `.env` files, local
 overrides, signing keys. Today, teammates onboard a new machine by
 re-running setup scripts from memory, copy-pasting from chat history,
-or DM'ing each other zipped folders. Hopping between your laptop, a
-work desktop, and a CI box means doing it again. It's tedious,
-error-prone, and the "just send me the env file" exchanges are exactly
-the kind of thing security audits flag.
+or DM'ing each other zipped folders. Moving between your laptop, a
+work desktop, and a CI box means doing it all again. This is tedious
+and error-prone. Security audits flag the "just send me the env file"
+exchanges.
 
-confkoffer is a small, focused tool that solves this in a simple and
-secure way: pack the files you care about, encrypt them with a
-passphrase, push them to a bucket. On any other machine — or after
-wiping yours — pull them back down with one command. No GPG keyrings
-to sync, no shared password manager folders, no zip-on-Slack. The
-bucket can be world-readable as far as confkoffer is concerned;
-confidentiality lives in the passphrase.
+confkoffer is a small, focused tool that solves this simply and
+securely. Pack the files you care about, encrypt them with a
+passphrase, and push them to a bucket. On any other machine, or after
+wiping yours, pull them back down with one command. There are no GPG
+keyrings to sync, no shared password manager folders, and no
+zip-on-Slack. As far as confkoffer is concerned, the bucket can be
+world-readable. Confidentiality lives in the passphrase.
 
-The name blends **conf**iguration + **koffer** (German for _suitcase_),
-echoing the English _coffer_ (strongbox). A trusted suitcase for your
+The name blends **conf**iguration and **koffer** (German for _suitcase_).
+It echoes the English _coffer_ (strongbox): a trusted suitcase for your
 configs.
 
 confkoffer is project-agnostic. It does not assume Terraform, Ansible,
-Kubernetes, or any specific tool: it packs whatever your `patterns.include`
-list selects.
+Kubernetes, or any specific tool. It packs whatever your
+`patterns.include` list selects.
 
 ---
 
@@ -43,17 +43,17 @@ anchor is the passphrase you supply at pack time. An attacker who reads
 or copies the bucket, container, or directory cannot recover the
 plaintext without that passphrase.
 
-- Symmetric encryption only — there are no keys to lose, no key servers
+- Symmetric encryption only. There are no keys to lose, no key servers
   to operate, and no PKI to maintain.
 - KDF: Argon2id (OWASP "second-choice" defaults: 19 MiB / t=2 / p=1).
   Each blob carries its own KDF parameters, so you can rotate to a
   stronger profile later without breaking old blobs.
 - Cipher: AES-256-GCM. The 35-byte cleartext header is fed in as
-  Associated Data, so any tamper (incl. weakening the recorded KDF
-  parameters) invalidates the auth tag and decryption fails.
+  Associated Data, so any tampering (including weakening the recorded
+  KDF parameters) invalidates the auth tag and decryption fails.
 
 **Use a long passphrase.** Four random words from a wordlist, or 16+
-random characters. The KDF makes brute-forcing slow, not impossible.
+random characters. The KDF slows brute-forcing but cannot prevent it.
 
 confkoffer does **not** protect against:
 
@@ -79,16 +79,16 @@ media, or anything large, use restic, borg, or your platform's backup.
 | Single file inside a snapshot | 128 MiB | `unpack` |
 | Encrypted snapshot (blob) | 256 MiB | `unpack` |
 
-These are compile-time constants, not settings, and that is deliberate:
+These are compile-time constants, not settings. This is deliberate:
 
-- **The limit is not recorded in the blob.** A per-machine setting
-  would let one machine pack a snapshot that another machine cannot
-  restore.
-- **It bounds memory.** The whole archive is built and encrypted in
-  memory in one AES-GCM call, and `unpack` reads the whole blob before
-  decrypting. Peak memory is a small multiple of the snapshot size.
-- **It is a safety check on restore.** A tampered or corrupted blob
-  cannot make `unpack` allocate without bound.
+- The blob does not record the limit. A per-machine setting would let
+  one machine pack a snapshot that another machine cannot restore.
+- The limits bound memory. confkoffer builds and encrypts the whole
+  archive in memory in one AES-GCM call, and `unpack` reads the whole
+  blob before decrypting. Peak memory is a small multiple of the
+  snapshot size.
+- The limits are a safety check on restore. A tampered or corrupted
+  blob cannot make `unpack` allocate without bound.
 
 If a project hits these limits, an include pattern is almost certainly
 too broad: `**` sweeping up `.terraform/` provider binaries,
@@ -104,27 +104,27 @@ for the reasoning.
 
 ### Other restrictions
 
-- **Regular files only.** Symlinks are skipped on `pack` with a warning
-  and ignored on `unpack`. Empty directories are not preserved.
-- **Permissions:** file mode bits are restored, but ownership, ACLs,
-  extended attributes, and timestamps are not. Directories created by
-  `unpack` are `0755` regardless of their contents
+- Regular files only. `pack` skips symlinks with a warning, and
+  `unpack` ignores them. Empty directories are not preserved.
+- Permissions: `unpack` restores file mode bits. It does not restore
+  ownership, ACLs, extended attributes, or timestamps. Directories it
+  creates are `0755` regardless of their contents
   ([#36](https://github.com/renewelches/confkoffer/issues/36)).
-- **No overwrite by default.** `unpack` skips files that already exist
+- No overwrite by default. `unpack` skips files that already exist
   and lists them. Pass `--overwrite` to replace them.
-- **One passphrase per snapshot.** There are no per-user keys and no
+- One passphrase per snapshot. There are no per-user keys and no
   recipient list ([#17](https://github.com/renewelches/confkoffer/issues/17)).
-  Rotating the passphrase means packing a new snapshot. Old snapshots
+  To rotate the passphrase, pack a new snapshot. Old snapshots
   stay readable with the old passphrase until you delete them.
-- **Full snapshots only.** Every `pack` uploads the complete bundle.
+- Full snapshots only. Every `pack` uploads the complete bundle.
   There are no incrementals and no deduplication, which is fine at
   config size.
-- **No deletion.** confkoffer never removes objects. Use the store's
+- No deletion. confkoffer never removes objects. Use the store's
   lifecycle rules (see [Retention](#retention) and
   [#21](https://github.com/renewelches/confkoffer/issues/21)).
-- **Discovery is your job.** confkoffer packs what `patterns.include`
-  matches, nothing more. A pattern that matches nothing fails silently
-  today ([#60](https://github.com/renewelches/confkoffer/issues/60)).
+- Discovery is your job. confkoffer packs what `patterns.include`
+  matches and nothing more. A pattern that matches nothing fails
+  silently today ([#60](https://github.com/renewelches/confkoffer/issues/60)).
 
 ---
 
@@ -191,14 +191,14 @@ confkoffer unpack --at 2026-04-28T12:00:00Z
 `unpack` picks a snapshot using exactly one of:
 
 - (default) the **newest** under `<name>/` by `LastModified`.
-- `--object-key <key>` — fetch this exact key.
-- `--at <RFC3339>` — newest snapshot at-or-before this UTC timestamp.
+- `--object-key <key>`: fetch this exact key.
+- `--at <RFC3339>`: newest snapshot at-or-before this UTC timestamp.
 
 `--object-key` and `--at` are mutually exclusive.
 
-**Which timestamp decides.** Both "newest" and `--at` are judged by the
-store's `LastModified`, never by the timestamp written into the key.
-Each snapshot carries two times, and they answer different questions:
+**Which timestamp decides.** Both "newest" and `--at` use the store's
+`LastModified`, never the timestamp written into the key. Each snapshot
+carries two times, and they answer different questions:
 
 | Timestamp                 | Set by       | Means                                    |
 | ------------------------- | ------------ | ---------------------------------------- |
@@ -207,25 +207,26 @@ Each snapshot carries two times, and they answer different questions:
 
 They normally agree. They diverge when objects are copied between
 buckets, synced with `rclone`/`aws s3 sync`, or restored from a
-lifecycle tier — all of which rewrite `LastModified` while the key keeps
+lifecycle tier. All of these rewrite `LastModified` while the key keeps
 its original label.
 
-The store's view wins, deliberately: a point-in-time restore is asking
+The store's view wins, deliberately. A point-in-time restore asks
 "what did this bucket hold at time *t*", and only the store can answer
-that. Selecting on the key would hand back a snapshot that was not in
-the bucket at *t*. The tradeoff is that a store with a skewed clock
+that. Selecting on the key could return a snapshot that was not in
+the bucket at *t*. The tradeoff: a store with a skewed clock
 skews `--at` along with it. If you need the packing time instead, read
 it off the key and use `--object-key`.
 
-`--overwrite` controls behaviour when an extracted file already exists
-in `--output-dir`. Default is to skip and report.
+`--overwrite` controls what happens when an extracted file already
+exists in `--output-dir`. The default is to skip it and report.
 
 ---
 
 ## Config file reference
 
-Lives in CWD as `.confkoffer.yaml`. Override path with `--config`. There
-is no walk-up of parent directories — discovery is CWD-only.
+The config file lives in CWD as `.confkoffer.yaml`. Override the path
+with `--config`. confkoffer does not walk up parent directories:
+discovery is CWD-only.
 
 ```yaml
 name:
@@ -267,8 +268,8 @@ password: # optional; default chain: flag -> env -> prompt
 ### Storage providers
 
 `storage.provider` selects the backend and determines which other keys
-apply. Unknown keys are rejected with the list of the ones that are
-valid for that provider.
+apply. confkoffer rejects unknown keys and lists the valid ones for
+that provider.
 
 | `provider`      | Required            | Optional                              |
 | --------------- | ------------------- | ------------------------------------- |
@@ -279,35 +280,35 @@ valid for that provider.
 | `file`          | `dirpath`           | —                                     |
 
 **`insecure` and the endpoint scheme.** `endpoint` may be written bare
-(`minio.example:9000`) or with a scheme. A scheme, if present, **wins
-over `insecure`** in both directions:
+(`minio.example:9000`) or with a scheme. If it has a scheme, the scheme
+**wins over `insecure`** in both directions:
 
 | `endpoint`             | `insecure` | Transport                |
 | ---------------------- | ---------- | ------------------------ |
-| `https://minio.example` | `true`    | **https** — scheme wins  |
-| `http://minio.example`  | `false`   | **http** — scheme wins   |
-| `minio.example`         | `true`    | http — `insecure` decides |
-| `minio.example`         | unset      | https — the default      |
+| `https://minio.example` | `true`    | **https** (scheme wins)  |
+| `http://minio.example`  | `false`   | **http** (scheme wins)   |
+| `minio.example`         | `true`    | http (`insecure` decides) |
+| `minio.example`         | unset      | https (the default)      |
 
-The scheme is the more specific statement: it names the transport for
-that one endpoint, where `insecure` is a standing setting on the block.
-Letting `insecure` downgrade an explicit `https://` would send your
-access key in cleartext to a host the config said to reach over TLS —
-the one direction that must never happen quietly.
+The scheme is the more specific statement. It names the transport for
+that one endpoint, while `insecure` is a standing setting on the block.
+If `insecure` could downgrade an explicit `https://`, confkoffer would
+send your access key in cleartext to a host the config said to reach
+over TLS. That is the one direction that must never happen quietly.
 
-Any insecure result logs a warning, except to `localhost`, `127.0.0.1`,
-and `::1`, where cleartext is the expected local-MinIO workflow and a
+Any insecure result logs a warning, except for `localhost`, `127.0.0.1`,
+and `::1`. Cleartext is the expected local-MinIO workflow there, and a
 warning on every run would only teach you to ignore it.
 
 `aws`, `s3`, and `minio` are three names for the same S3-compatible
 configuration. They differ only in whether `endpoint` is required:
 
-- **`aws`** talks to AWS S3. `endpoint` is an optional override for
+- `aws` talks to AWS S3. `endpoint` is an optional override for
   FIPS, dualstack, or VPC interface endpoints.
-- **`s3`** (alias `minio`) is for everything else that speaks S3 —
-  MinIO, Ceph RadosGW, StackIT, Wasabi, Cloudflare R2, DigitalOcean
-  Spaces, Hetzner. `endpoint` is **required**, so a missing one is an
-  error rather than a silent redirect of your snapshots to AWS.
+- `s3` (alias `minio`) is for everything else that speaks S3: MinIO,
+  Ceph RadosGW, StackIT, Wasabi, Cloudflare R2, DigitalOcean Spaces,
+  Hetzner. `endpoint` is **required**, so a missing one is an error
+  and never a silent redirect of your snapshots to AWS.
 
 ```yaml
 # Self-hosted or third-party S3
@@ -326,21 +327,21 @@ storage:
 
 #### Azure and GCS: account, project, and region
 
-Both `azure` and `gcp` name only the container or bucket. That is
-deliberate, and the same two reasons apply to each:
+Both `azure` and `gcp` name only the container or bucket. This is
+deliberate, for the same two reasons in each case:
 
-- **The account or project comes from the credential environment** —
+- The account or project comes from the credential environment:
   `AZURE_STORAGE_ACCOUNT` (beside `AZURE_STORAGE_KEY`,
-  `AZURE_STORAGE_CONNECTION_STRING`, or `AZURE_STORAGE_SAS_TOKEN`) and
-  Google Application Default Credentials respectively. That is the same
-  policy as `AWS_ACCESS_KEY_ID`: identity lives in the environment, not
-  in a file you commit. Naming it in both places only creates a way for
-  the two to disagree.
-- **The region is not a client setting.** An Azure storage account's
-  region is chosen when the account is created and encoded in its DNS
-  name (`<account>.blob.core.windows.net`); a GCS bucket's location is
-  fixed at creation and immutable. Neither SDK accepts a region
-  parameter for blob access.
+  `AZURE_STORAGE_CONNECTION_STRING`, or `AZURE_STORAGE_SAS_TOKEN`) for
+  Azure, and Google Application Default Credentials for GCS. This is
+  the same policy as `AWS_ACCESS_KEY_ID`: identity lives in the
+  environment, not in a file you commit. Naming it in both places only
+  creates a way for the two to disagree.
+- The region is not a client setting. You choose an Azure storage
+  account's region when you create the account, and it is encoded in
+  the DNS name (`<account>.blob.core.windows.net`). A GCS bucket's
+  location is fixed at creation and immutable. Neither SDK accepts a
+  region parameter for blob access.
 
 ```yaml
 storage:
@@ -348,23 +349,23 @@ storage:
   containerid: my-container
 ```
 
-Contrast `s3`, which *does* take a `region`: the SigV4 signature embeds
-it, so an S3 client has to know it. Azure and GCS authenticate with
-tokens that carry no location.
+`s3` differs: it *does* take a `region`, because the SigV4 signature
+embeds it and an S3 client has to know it. Azure and GCS authenticate
+with tokens that carry no location.
 
 #### GCS and data residency
 
-`gcp` takes only a bucket. There is no project and no region key, and
-both omissions are deliberate:
+`gcp` takes only a bucket. It has no project key and no region key.
+Both omissions are deliberate:
 
-- **Project** comes from Application Default Credentials, alongside the
+- The project comes from Application Default Credentials, alongside the
   credentials themselves. Repeating it in config would only create a way
   for the two to disagree.
-- **Region** is not a client-side concept for GCS. A bucket's location
+- Region is not a client-side concept for GCS. A bucket's location
   (`US`, `EU`, `europe-west3`, `me-central2`, …) is fixed when the
-  bucket is created and immutable afterwards; `gs://<bucket>` resolves
-  globally. This differs from S3, where `region` is required because the
-  SigV4 signature embeds it — GCS authenticates with OAuth bearer tokens
+  bucket is created and immutable afterwards, and `gs://<bucket>`
+  resolves globally. S3 differs: `region` is required there because the
+  SigV4 signature embeds it. GCS authenticates with OAuth bearer tokens
   that carry no location.
 
 So **data residency is set when you create the bucket**, not in
@@ -384,7 +385,7 @@ storage:
   bucket: my-backups
 ```
 
-`universe_domain` is the one client-side residency control, and it is
+`universe_domain` is the one client-side residency control. It is
 for sovereign or partner clouds that serve a different API domain than
 `googleapis.com`. Leave it unset for public GCP.
 
@@ -397,40 +398,41 @@ All providers go through one `gocloud.dev/blob` layer (`s3blob`,
 | `provider`              | Status                                                                 |
 | ----------------------- | ---------------------------------------------------------------------- |
 | `aws` / `s3` / `minio`  | Verified end to end against AWS-style S3 and self-hosted MinIO.        |
-| `file`                  | Verified end to end; `go test ./internal/store` round-trips against a real directory. |
-| `azure`, `gcp`          | Implemented; URL and validation logic is tested, but not yet exercised against a live account. Reports welcome. |
+| `file`                  | Verified end to end. `go test ./internal/store` round-trips against a real directory. |
+| `azure`, `gcp`          | Implemented. The URL and validation logic is tested, but nobody has exercised it against a live account yet. Reports welcome. |
 
 ### The `file` provider
 
-`file` is a directory. confkoffer does not know or care whether that
-directory is local disk, NFS, SMB, or sshfs — there is no
-network-filesystem-specific code, and none of those protocols' semantics
-are offered. The mount is yours to manage.
+`file` is a directory. confkoffer does not know whether that
+directory is local disk, NFS, SMB, or sshfs. It has no
+network-filesystem-specific code and offers none of those protocols'
+semantics. The mount is yours to manage.
 
-- **Writes are atomic.** Each snapshot is written to a temp file beside
-  its destination and renamed into place on completion, so an
+- Writes are atomic. confkoffer writes each snapshot to a temp file
+  beside its destination and renames it into place on completion, so an
   interrupted `pack` never leaves a truncated `.enc` that `list` would
   present as valid. The temp file must be on the same filesystem as the
-  target, which it always is — it is created in the same directory.
-- **Directories are created on demand**, including `dirpath` itself and
-  the `<name>/` subdirectories in each key.
-- **Each snapshot has a `.attrs` sidecar** (`<key>.enc.attrs`) holding
-  the content type. It is metadata, not a second copy; keep it next to
-  its `.enc` when moving snapshots around.
-- **`LastModified` is the file's mtime**, and newest-first and `--at`
+  target. It always is, because confkoffer creates it in the same
+  directory.
+- confkoffer creates directories on demand, including `dirpath` itself
+  and the `<name>/` subdirectories in each key.
+- Each snapshot has a `.attrs` sidecar (`<key>.enc.attrs`) that holds
+  the content type. It is metadata, not a second copy. Keep it next to
+  its `.enc` when you move snapshots around.
+- `LastModified` is the file's mtime, and newest-first and `--at`
   select on it (see [which timestamp decides](#unpack-selection-flags)).
-  Unlike an object store's timestamp, mtime is rewritten by `touch`,
-  `cp` without `-p`, or `rsync` without `-t`. When copying a snapshot
-  directory, preserve times — or fall back to `--object-key`, whose key
+  Unlike an object store's timestamp, `touch`, `cp` without `-p`, and
+  `rsync` without `-t` rewrite mtime. When you copy a snapshot
+  directory, preserve times, or fall back to `--object-key`, whose key
   timestamp travels with the file.
 
 **The threat model is not the same as S3's.** Confidentiality is
-unchanged — blobs are Argon2id + AES-256-GCM wherever they live — but
-the guarantees around them are weaker:
+unchanged, because blobs are Argon2id + AES-256-GCM wherever they live.
+The guarantees around them are weaker:
 
 - S3 offers versioning, object lock, and MFA delete. A directory offers
   POSIX permissions.
-- NFSv3 with `AUTH_SYS` trusts whatever uid the client asserts: anyone
+- NFSv3 with `AUTH_SYS` trusts whatever uid the client asserts. Anyone
   who can mount the export can **delete** your snapshots.
 - **Encryption protects confidentiality, not availability.** An attacker
   who cannot read your backups can still destroy them. Keep a second
@@ -438,8 +440,8 @@ the guarantees around them are weaker:
 
 ### Crypto parameters
 
-`crypto.argon2id` tunes the key-derivation cost. The block is optional;
-omit it and you get the OWASP **second-choice** profile:
+`crypto.argon2id` tunes the key-derivation cost. The block is optional.
+If you omit it, you get the OWASP **second-choice** profile:
 
 | Key          | Default | Meaning                            |
 | ------------ | ------- | ---------------------------------- |
@@ -447,28 +449,28 @@ omit it and you get the OWASP **second-choice** profile:
 | `time`       | `2`     | Iterations                         |
 | `threads`    | `1`     | Parallelism                        |
 
-The OWASP **first-choice** profile — more memory, fewer passes — is
+The OWASP **first-choice** profile uses more memory and fewer passes:
 `memory_kib: 47104`, `time: 1`, `threads: 1`.
 
 Three things to know about this block:
 
 **It is YAML-only.** There is deliberately no `--argon2-memory` flag and
-no environment variable. The KDF cost is a security parameter that
+no environment variable. The KDF cost is a security parameter. It
 should be committed, reviewed, and identical for everyone who packs a
-given project — not something a CI script can quietly weaken per run.
+given project, so a CI script cannot quietly weaken it per run.
 
-**It only affects `pack`.** Snapshots are self-describing: the
-parameters are stored in the blob's cleartext header and read back on
-`unpack`. Changing this block never makes an existing snapshot
+**It only affects `pack`.** Snapshots are self-describing: `pack` stores
+the parameters in the blob's cleartext header, and `unpack` reads them
+back. Changing this block never makes an existing snapshot
 unreadable, and old snapshots keep decrypting with the parameters they
 were written with. To re-encrypt existing snapshots under new
-parameters you would need a `rekey` command, which does not exist yet
+parameters you would need a `rekey` command. It does not exist yet
 (tracked in [#16](https://github.com/renewelches/confkoffer/issues/16)).
 
 **It is all-three-or-nothing.** An entirely absent block means "use the
 defaults". A block with only some keys set leaves the rest at zero and
-fails validation with exit code 2, rather than silently deriving a much
-weaker key:
+fails validation with exit code 2. This prevents a silent switch to a
+much weaker key:
 
 ```
 argon2id memory_kib 0 is too small (must be >= 8*threads and > 0)
@@ -485,10 +487,10 @@ error: parse .confkoffer.yaml: line 3: crypto.argon2id has unknown key
 "memory_kb"; allowed keys are: memory_kib, threads, time
 ```
 
-This matters more here than it looks. A silently-dropped `memory_kb`
-would leave all three parameters at zero, which reads as "block absent"
-— and your hardened settings would be replaced by the defaults with
-nothing printed to say so.
+This matters more here than it looks. A silently dropped `memory_kb`
+would leave all three parameters at zero, which reads as "block absent".
+The defaults would then replace your hardened settings, with nothing
+printed to say so.
 
 ### Resolution order
 
@@ -529,16 +531,16 @@ configure an S3 endpoint (providers: aws, s3, minio)
 
 A flag that appears to work but changes nothing is how a snapshot ends
 up somewhere you did not intend. The environment variables are treated
-differently: `CONFKOFFER_BUCKET` and friends are ambient and may well be
+differently. `CONFKOFFER_BUCKET` and friends are ambient and may well be
 exported for another tool in the same shell, so against a non-S3
-provider they are ignored rather than rejected.
+provider confkoffer ignores them instead of rejecting them.
 
-Some of these are deliberate: `patterns` are lists, which make poor
-flags; `password.*` is structural rather than per-invocation; and
+Some of these omissions are deliberate. `patterns` are lists, which make
+poor flags. `password.*` is structural, not per-invocation.
 `crypto.argon2id` is [intentionally file-only](#crypto-parameters).
 
 > **Running without a config file.** `storage.provider` has no flag, but
-> naming a bucket or endpoint explicitly is enough on its own: confkoffer
+> naming a bucket or endpoint explicitly is enough on its own. confkoffer
 > then assumes `provider: aws`, which is what the schema meant before
 > providers existed. Because `aws` accepts an optional endpoint override,
 > this reaches self-hosted S3 too:
@@ -549,14 +551,14 @@ flags; `password.*` is structural rather than per-invocation; and
 >   --endpoint https://minio.grumples.home:9000
 > ```
 >
-> This matters for disaster recovery: `.confkoffer.yaml` is CWD-only with
-> no walk-up, so on a fresh machine there is nothing to read — and the
+> This matters for disaster recovery. `.confkoffer.yaml` is CWD-only with
+> no walk-up, so on a fresh machine there is nothing to read, and the
 > file you need is often the very thing you are restoring.
 >
 > The fallback only fires when the config file supplies no `storage`
 > block **and** you named a bucket or endpoint. A bare `confkoffer pack`
-> with neither still fails with `missing required configuration: storage`
-> rather than inventing a bucket you never asked for. A `storage` block
+> with neither still fails with `missing required configuration: storage`.
+> It does not invent a bucket you never asked for. A `storage` block
 > in the file always wins.
 >
 > Non-S3 providers (`azure`, `gcp`, `file`) have no flags at all and need
@@ -564,9 +566,9 @@ flags; `password.*` is structural rather than per-invocation; and
 
 ### Pattern semantics
 
-- `patterns.include` — glob patterns (or literal paths). A file is a
+- `patterns.include`: glob patterns (or literal paths). A file is a
   candidate if it matches **at least one** include.
-- `patterns.exclude` — patterns. A candidate is dropped if it matches
+- `patterns.exclude`: patterns. A candidate is dropped if it matches
   **any** exclude. Exclude wins.
 - `*` matches within one path segment and `?` matches one character;
   neither crosses `/`. `**` matches across segments.
@@ -589,11 +591,12 @@ flags; `password.*` is structural rather than per-invocation; and
 
 ## Example configs
 
-Four complete configs, one per cloud provider, for the kind of repository
-confkoffer is built for: Terraform and Ansible code in git, with the files
-that hold secrets gitignored. The patterns select exactly those files. Each
-example also fetches the passphrase from the secret store that fits its
-provider, so nobody has to type it into `pack` or `unpack`.
+Four complete configs follow, one per cloud provider. They suit the kind
+of repository confkoffer is built for: Terraform and Ansible code in git,
+with the files that hold secrets gitignored. The patterns select exactly
+those files. Each example also fetches the passphrase from the secret
+store that fits its provider, so nobody has to type it into `pack` or
+`unpack`.
 
 ### Self-hosted MinIO (`s3`)
 
@@ -743,21 +746,21 @@ host) with object read and write on the bucket, plus
 | Source    | When to use                                                  | Notes                                                                      |
 | --------- | ------------------------------------------------------------ | -------------------------------------------------------------------------- |
 | `prompt`  | Interactive sessions                                         | No-echo via x/term; double-confirm on `pack`. 3 attempts then exit code 2. |
-| `flag`    | Tests, one-off                                               | `--pass <value>` — leaks via shell history.                                |
-| `env`     | CI with secret-managers piping in                            | `CONFKOFFER_PASS` — leaks via `/proc/$$/environ` if not careful.           |
+| `flag`    | Tests, one-off                                               | `--pass <value>`. Leaks via shell history.                                 |
+| `env`     | CI with secret-managers piping in                            | `CONFKOFFER_PASS`. Leaks via `/proc/$$/environ` if not careful.            |
 | `pass`    | passwordstore.org users                                      | `password.pass.path: backups/confkoffer/<name>`                            |
 | `command` | Vault, 1Password, Bitwarden, KeePassXC, anything with stdout | `password.command.argv: [...]` and optional `timeout: 10s`.                |
 
 ### Recommendations
 
-- **For interactive use**: leave `password:` unset and you'll get
+- For interactive use, leave `password:` unset. You get the
   `flag → env → prompt` chain.
-- **For automation/cron**: use `pass` or `command`. Never use `--pass`
-  or `CONFKOFFER_PASS` for unattended jobs — env vars are world-readable
-  via `/proc` on most systems and shell history retains flag values.
-- The `command` source's `argv` is **never logged**. Other secret-shaped
-  field names (`password`, `key`, `secret`, `token`, `pass`) are also
-  scrubbed from log output by default.
+- For automation or cron, use `pass` or `command`. Never use `--pass`
+  or `CONFKOFFER_PASS` for unattended jobs. Env vars are world-readable
+  via `/proc` on most systems, and shell history retains flag values.
+- The `command` source's `argv` is **never logged**. confkoffer also
+  scrubs other secret-shaped field names (`password`, `key`, `secret`,
+  `token`, `pass`) from log output by default.
 
 ---
 
@@ -776,7 +779,7 @@ host) with object read and write on the bucket, plus
 
 Google Cloud Storage uses Application Default Credentials
 (`gcloud auth application-default login`, or `GOOGLE_APPLICATION_CREDENTIALS`).
-The `file` provider needs no credentials — filesystem permissions are
+The `file` provider needs no credentials: filesystem permissions are
 the access control.
 
 ---
@@ -805,12 +808,12 @@ prod/aws/useast/2026-04-28T12-34-56Z-7d4e.enc
 
 - `<name>` is your project / tree path; `[a-z0-9-]+` per segment, may
   contain `/` for nesting.
-- `<rand4>` is 4 random hex chars from `crypto/rand`. Eliminates
+- `<rand4>` is 4 random hex chars from `crypto/rand`. It prevents
   same-second collisions.
 
 **Listing semantics**: `unpack` and `list` use `LastModified` from the
 store as the authority. The timestamp in the key is a human-readable
-label only — server clocks win on conflict. See
+label only. Server clocks win on conflict. See
 [which timestamp decides](#unpack-selection-flags) for why, and for when
 the two diverge.
 
@@ -822,12 +825,12 @@ confkoffer never deletes objects (a `prune` command is tracked in
 [#21](https://github.com/renewelches/confkoffer/issues/21)). Expire old
 snapshots with the store's own tooling:
 
-- **S3 / MinIO** — a bucket lifecycle rule (example below). confkoffer
+- S3 / MinIO: a bucket lifecycle rule (example below). confkoffer
   only needs `s3:PutObject`, `s3:ListBucket`, and `s3:GetObject`.
-- **Azure** — a Blob Storage lifecycle management policy.
-- **GCS** — Object Lifecycle Management (`gcloud storage buckets update
+- Azure: a Blob Storage lifecycle management policy.
+- GCS: Object Lifecycle Management (`gcloud storage buckets update
   --lifecycle-file`).
-- **`file`** — a scheduled `find <dirpath> -name '*.enc*' -mtime +90
+- `file`: a scheduled `find <dirpath> -name '*.enc*' -mtime +90
   -delete`. Match `*.enc*` so each `.attrs` sidecar goes with its blob.
 
 Example AWS lifecycle rule (delete after 90 days):
@@ -884,6 +887,6 @@ confkoffer unpack --output-dir restored/
 
 ## Roadmap
 
-- **Hashicorp Vault password source** — typed source with AppRole auth
-  and lease renewal. Will be a new file in `internal/password/`; no
-  interface changes required.
+- Hashicorp Vault password source: a typed source with AppRole auth
+  and lease renewal. It will be a new file in `internal/password/`, with
+  no interface changes required.
